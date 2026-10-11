@@ -19,6 +19,7 @@
 - [Getting Started](#getting-started)
 - [Available Scripts](#available-scripts)
 - [Architecture](#architecture)
+- [User Documentation](#user-documentation)
 - [Testing](#testing)
 - [Building for Production](#building-for-production)
 - [Auto-Updates](#auto-updates)
@@ -44,12 +45,29 @@ The application supports multiple business profiles, a reusable product catalog,
 - Print invoices via the native OS print dialog (no silent print)
 - Save invoices to PDF or PNG via a system file-save dialog
 - Full invoice history with sort, search, and delete
+- Customer selection and creation are handled in a dedicated popup
+- Place of Supply is inherited from the active business profile
+
+### 👥 Customer Management
+- Searchable customer directory with a full customer-profile popup
+- Customer contact details, GSTIN, default optical prescription, order counts, cycle counts, and purchase totals
+- Order-only purchase history table with item, date, status, and amount details
+- Prescription editing is centralized in the customer edit form
+- Customer prescription data is reused when creating invoices and orders
+
+### 🔁 Orders & Recurring Tracker
+- Create standalone and recurring orders linked to customers
+- Track recurring cycles by purchase date, quantity, wear duration, exhaustion date, and reminder date
+- Update cycle stages: Pending, Reminded, Reordered, or Rejected
+- Create the next cycle immediately or schedule it after the current cycle ends
+- Delete individual cycles with confirmation while preserving the parent order
 
 ### 🏢 Multi-Business Support
 - Create and manage unlimited business profiles
 - Each profile has its own GSTIN, address, bank details, logo, and invoice numbering
 - Switch between business profiles instantly
 - Profile data is isolated per-business in SQLite
+- Step 3 profile configuration includes GST rates, invoice numbering, HSN label, and Place of Supply
 
 ### 📦 Product Catalog
 - Maintain a per-business product/service catalog
@@ -120,6 +138,9 @@ centra-gst/
 │   └── database.js           # SQLite database layer
 ├── scripts/
 │   └── dev.js                # Concurrent Vite + Electron dev runner
+├── docs/
+│   ├── USER_GUIDE.md         # Setup and end-user workflows
+│   └── ARCHITECTURE.md       # Module hierarchy and Mermaid diagrams
 ├── src/
 │   ├── assets/
 │   │   └── logo.svg
@@ -130,6 +151,9 @@ centra-gst/
 │   │   ├── InvoiceEditor.tsx       # Invoice drafting workspace
 │   │   ├── InvoiceHistory.tsx      # Saved invoice list
 │   │   ├── InvoicePreview.tsx      # Live printable preview
+│   │   ├── CustomerModal.tsx       # Customer picker and quick-create popup
+│   │   ├── CustomerScreen.tsx      # Customer directory and profile popup
+│   │   ├── OrdersScreen.tsx         # Orders and recurring-cycle tracker
 │   │   ├── ProfileModal.tsx        # Business profile modal
 │   │   ├── SettingsScreen.tsx      # App settings & catalog
 │   │   ├── Sidebar.tsx             # Collapsible navigation
@@ -149,7 +173,8 @@ centra-gst/
 ├── playwright.config.ts
 ├── tsconfig.json
 ├── vite.config.ts
-└── vitest.setup.ts
+├── vitest.setup.ts
+└── PRD_RECURRING_ORDERS_AND_CUSTOMERS.md # Feature requirements and domain model
 ```
 
 ---
@@ -236,7 +261,18 @@ This starts the Vite dev server on `http://localhost:5173` and launches Electron
 | `profiles` | `id`, `data` (JSON blob), `created_at`, `updated_at` |
 | `catalog` | `id`, `profile_id`, `data` (JSON blob), `created_at`, `updated_at` |
 | `invoices` | `id`, `profile_id`, `data` (JSON blob), `created_at`, `updated_at` |
+| `customers` | `id`, `profile_id`, `data` (JSON blob), `created_at`, `updated_at` |
+| `orders` | `id`, `profile_id`, `data` (JSON blob), `created_at`, `updated_at` |
 | `settings` | `key`, `value` |
+
+---
+
+## User Documentation
+
+The complete operating guide and system diagrams are in the [`docs/`](./docs/) folder:
+
+- [`docs/USER_GUIDE.md`](./docs/USER_GUIDE.md) — first launch, business profiles, invoices, customers, orders, recurring cycles, reports, backups, and release updates.
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — application hierarchy, module responsibilities, data flow, and Mermaid diagrams.
 
 ---
 
@@ -254,6 +290,7 @@ Unit tests cover:
 - `calculations.ts` — GST arithmetic, line totals, round-off
 - `InvoiceEditor` — form interactions, line item management
 - `InvoiceHistory` — sort, filter, delete flows
+- `OrdersAndCustomers` — customer/order persistence and recurring-cycle data
 - `SettingsScreen` — catalog CRUD, business profile management
 
 ### E2E Tests (Playwright)
@@ -299,10 +336,19 @@ CentraGST uses [electron-updater](https://www.electron.build/auto-update) with G
   ```json
   { "provider": "github", "owner": "LRAbduallah", "repo": "Centra-GST" }
   ```
-- On packaged app startup, `autoUpdater.checkForUpdatesAndNotify()` is called automatically.
+- Packaged apps check on startup and every 15 minutes while open.
 - Updates are only checked in packaged builds (not in development or E2E test mode).
+- A downloaded update installs when the user quits/restarts the app.
+- macOS releases include DMG and ZIP artifacts; macOS auto-installation also requires code signing and notarization.
 
-To publish a new release, push a git tag and let the CI pipeline build + attach the artifacts to a GitHub Release.
+To publish a new release:
+
+1. Commit the code changes.
+2. Run `npm version patch` (or `minor`/`major`) to update `package.json`, `package-lock.json`, and create a matching `v*` tag.
+3. Push the commit and tag with `git push origin main --follow-tags`.
+4. Confirm the GitHub Actions release workflow succeeds and attaches the Windows and macOS artifacts.
+
+The workflow verifies that the tag version matches `package.json` and requires GitHub Actions `contents: write` permission to publish the release.
 
 ---
 

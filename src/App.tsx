@@ -6,6 +6,8 @@ import InvoiceEditor from './components/InvoiceEditor';
 import InvoiceHistory from './components/InvoiceHistory';
 import SettingsScreen from './components/SettingsScreen';
 import ReportsScreen from './components/ReportsScreen';
+import OrdersScreen from './components/OrdersScreen';
+import CustomerScreen from './components/CustomerScreen';
 import DatabaseSetupScreen from './components/DatabaseSetupScreen';
 import DisclaimerScreen from './components/DisclaimerScreen';
 import { Profile, Product, Invoice } from './types';
@@ -408,6 +410,8 @@ export default function App() {
         <div className="topbar">
           <h2>
             {screen === 'new-invoice' && 'New Invoice'}
+            {screen === 'orders' && 'Orders & Recurring Tracker'}
+            {screen === 'customers' && 'Customer Management'}
             {screen === 'history' && 'Invoice History'}
             {screen === 'reports' && 'Sales & GST Reports'}
             {screen === 'settings' && 'Settings'}
@@ -418,6 +422,9 @@ export default function App() {
                 {activeProfile.bizName} | Prefix: {activeProfile.invoicePrefix || 'None'} | Next ID:{' '}
                 {activeProfile.invoiceCounter}
               </span>
+            )}
+            {(screen === 'orders' || screen === 'customers') && activeProfile && (
+              <span>Active Business: {activeProfile.bizName}</span>
             )}
           </div>
         </div>
@@ -432,6 +439,21 @@ export default function App() {
               showToast={showToast}
               pendingCatalogAdd={pendingCatalogAdd}
               clearPendingCatalogAdd={() => setPendingCatalogAdd(null)}
+            />
+          )}
+
+          {screen === 'orders' && activeProfile && (
+            <OrdersScreen
+              profile={activeProfile}
+              showToast={showToast}
+              onNavigateToInvoice={() => setScreen('new-invoice')}
+            />
+          )}
+
+          {screen === 'customers' && activeProfile && (
+            <CustomerScreen
+              profile={activeProfile}
+              showToast={showToast}
             />
           )}
 
@@ -484,11 +506,14 @@ function ToastContainer({
 
 function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: () => void }) {
   const duration = toast.duration ?? (toast.type === 'error' ? 6000 : 3000);
+  const onDoneRef = React.useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
-    const timer = setTimeout(onDone, duration);
+    const timer = setTimeout(() => onDoneRef.current(), duration);
     return () => clearTimeout(timer);
-  }, [onDone, duration]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast.id, duration]);
 
   return (
     <div className={`toast-message ${toast.type || ''}`}>

@@ -92,6 +92,13 @@ function renderReports(profile = testProfile, invList = invoices) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Pin current date to 2026-06-15 so component defaults to June 2026 monthly report
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date('2026-06-15'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('ReportsScreen Filters and Summaries', () => {

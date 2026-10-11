@@ -27,6 +27,7 @@ const DEFAULT_PROFILE: Omit<Profile, 'id'> = {
   bankDetails: '',
   terms: '',
   hsnLabel: 'HSN',
+  placeOfSupply: '',
 };
 
 export default function ProfileModal({ profile, onSave, onCancel }: ProfileModalProps) {
@@ -331,6 +332,19 @@ export default function ProfileModal({ profile, onSave, onCancel }: ProfileModal
                 step="0.1"
                 value={state.sgstPct}
                 onChange={(e) => updateField('sgstPct', Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid" style={{ marginTop: '12px' }}>
+            <div className="form-group">
+              <label className="form-label">Place of Supply (State / Code)</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g. TAMIL NADU (33)"
+                value={state.placeOfSupply || ''}
+                onChange={(e) => updateField('placeOfSupply', e.target.value.toUpperCase())}
               />
             </div>
           </div>

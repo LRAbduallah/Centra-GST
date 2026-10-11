@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Profile, Product, LineItem, Invoice } from '../types';
+import { Profile, Product, LineItem, Invoice, Customer, RxRecord, EyeRx } from '../types';
 import InvoicePreview from './InvoicePreview';
 import ConfirmModal from './ConfirmModal';
 import { db } from '../db';
 import { calcTotals } from '../utils/calculations';
-import { Plus, Printer, Download, FileText, Image as ImageIcon, RotateCcw, Save, X, Search, AlertTriangle } from 'lucide-react';
+import { Plus, Printer, Download, FileText, Image as ImageIcon, RotateCcw, Save, X, Search, AlertTriangle, UserCheck, User, UserPlus } from 'lucide-react';
+import CustomerModal from './CustomerModal';
 
 interface InvoiceEditorProps {
   profile: Profile;
@@ -55,12 +56,21 @@ export default function InvoiceEditor({
         netRate: '',
         gstPct: prof.gstRate,
         unit: 'PCS',
+        isRecurring: false,
+        durationDays: 30,
+        reminderDays: 7,
       },
-    ],
+    ] as LineItem[],
     customerAddress: '',
-    placeOfSupply: '',
+    placeOfSupply: prof.placeOfSupply || '',
     discount: 0,
     reverseCharge: 'No' as 'Yes' | 'No',
+    rx: {
+      rightEye: { sph: '', cyl: '', axis: '', add: '', bc: '', dia: '' },
+      leftEye: { sph: '', cyl: '', axis: '', add: '', bc: '', dia: '' },
+      pupillaryDistance: '',
+      notes: ''
+    } as RxRecord
   });
 
   const [inv, setInv] = useState(() => createInitialState(profile));
@@ -74,6 +84,34 @@ export default function InvoiceEditor({
     variant?: 'danger' | 'default';
     onConfirm: () => void;
   } | null>(null);
+
+  // Customer Autocomplete Suggestions & Customer Modal
+  const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+
+  useEffect(() => {
+    async function fetchCustomers() {
+      try {
+        const list = await db.getCustomers(profile.id);
+        setAllCustomers(list || []);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    fetchCustomers();
+  }, [profile.id]);
+
+  const selectExistingCustomer = (cust: Customer) => {
+    setInv(prev => ({
+      ...prev,
+      customerName: cust.name,
+      mobile: cust.mobile,
+      customerAddress: cust.address || prev.customerAddress,
+      customerGst: cust.gstNo || prev.customerGst,
+      rx: cust.defaultRx || prev.rx
+    }));
+    showToast(`Loaded details for ${cust.name}`, 'success');
+  };
 
   // Resize handler for splitting panels
   const [editorWidth, setEditorWidth] = useState(500);
@@ -302,6 +340,11 @@ export default function InvoiceEditor({
     updateItemField(rowIdx, 'netRate', prod.rate || '');
     updateItemField(rowIdx, 'gstPct', prod.gstPct !== undefined && prod.gstPct !== null ? prod.gstPct : profile.gstRate);
     updateItemField(rowIdx, 'unit', prod.unit || 'PCS');
+    if (prod.isRecurring) {
+      updateItemField(rowIdx, 'isRecurring', true);
+      updateItemField(rowIdx, 'durationDays', prod.defaultDurationDays || 30);
+      updateItemField(rowIdx, 'reminderDays', prod.defaultReminderLeadDays || 7);
+    }
     setActiveCatalogRow(null);
     setCatalogSearch('');
   };
@@ -400,6 +443,96 @@ export default function InvoiceEditor({
       console.error('Failed to save invoice:', err);
       showToast('Error saving invoice to database', 'error');
       return;
+    }
+
+    // Auto-create / update Customer record
+    try {
+      const existingCustomer = allCustomers.find(c => c.mobile === inv.mobile.trim());
+      const customerId = existingCustomer?.id || crypto.randomUUID();
+      const customerRecord: Customer = {
+        id: customerId,
+        profileId: profile.id,
+        name: inv.customerName.trim().toUpperCase(),
+        mobile: inv.mobile.trim(),
+        address: inv.customerAddress,
+        gstNo: inv.customerGst,
+        defaultRx: inv.rx,
+        createdAt: existingCustomer?.createdAt || Date.now(),
+        updatedAt: Date.now()
+      };
+      await db.upsertCustomer(customerId, profile.id, customerRecord);
+
+      // Auto-create linked Order record
+      const hasRecurring = inv.items.some(it => it.isRecurring);
+      const recurringItem = inv.items.find(it => it.isRecurring) || inv.items[0];
+
+      let recurringMaster = undefined;
+      if (hasRecurring) {
+        const boxQty = Number(recurringItem.qty) || 1;
+        const durationDays = recurringItem.durationDays || 30;
+        const reminderDays = recurringItem.reminderDays || 7;
+        
+        // Parse date for due date calculation
+        let purchaseDateIso = new Date().toISOString().split('T')[0];
+        const dateParts = inv.date.split('-');
+        if (dateParts.length === 3) {
+          purchaseDateIso = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
+        }
+        const pDate = new Date(purchaseDateIso);
+        const totalDays = boxQty * durationDays;
+        const exDate = new Date(pDate.getTime() + totalDays * 24 * 60 * 60 * 1000);
+        const remDate = new Date(exDate.getTime() - reminderDays * 24 * 60 * 60 * 1000);
+
+        const firstCycle = {
+          id: crypto.randomUUID(),
+          cycleNumber: 1,
+          purchaseDate: purchaseDateIso,
+          boxQuantity: boxQty,
+          durationDays,
+          reminderDays,
+          exhaustionDate: exDate.toISOString().split('T')[0],
+          reminderDueDate: remDate.toISOString().split('T')[0],
+          reminderStage: 1 as const,
+          status: 'pending' as const,
+          invoiceId: savedInvoice.id,
+          invoiceNo: savedInvoice.invoiceNo
+        };
+
+        recurringMaster = {
+          productName: recurringItem.description,
+          cycles: [firstCycle],
+          activeCycleId: firstCycle.id
+        };
+      }
+
+      const generatedOrder = {
+        id: crypto.randomUUID(),
+        profileId: profile.id,
+        orderNumber: `ORD-${savedInvoice.invoiceNo}`,
+        invoiceId: savedInvoice.id,
+        invoiceNo: savedInvoice.invoiceNo,
+        customerId,
+        customerName: savedInvoice.customerName,
+        mobile: savedInvoice.mobile,
+        orderType: hasRecurring ? ('recurring' as const) : ('spectacles' as const),
+        initialOrderDate: new Date().toISOString().split('T')[0],
+        items: savedInvoice.items.map(it => ({
+          id: it.id,
+          name: it.description,
+          qty: it.qty,
+          rate: Number(it.netRate) || 0,
+          type: (it.isRecurring ? 'recurring' : 'spectacles') as any
+        })),
+        rx: inv.rx,
+        recurringMaster,
+        totalAmount: totals.grandTotal,
+        status: 'completed' as const,
+        createdAt: Date.now()
+      };
+
+      await db.upsertOrder(generatedOrder.id, profile.id, generatedOrder);
+    } catch (orderErr) {
+      console.error('Failed to auto-create customer or order record:', orderErr);
     }
 
     // Increment profile counter
@@ -544,72 +677,28 @@ export default function InvoiceEditor({
         
         {/* Section: Customer Details */}
         <div className="form-section">
-          <div className="form-section-title">Customer Details</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div className="form-section-title" style={{ margin: 0 }}>Customer Details</div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--color-primary)' }}
+              onClick={() => setShowCustomerModal(true)}
+              disabled={isGenerated}
+            >
+              <User size={13} /> Select / Create Customer
+            </button>
+          </div>
           
-          <div className="form-grid">
-            <div className="form-group">
-              <label className="form-label">Customer Name *</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. JOHN DOE"
-                disabled={isGenerated}
-                value={inv.customerName}
-                onChange={(e) => updateInvField('customerName', e.target.value.toUpperCase())}
-              />
+          {inv.customerName ? (
+            <div className="selected-customer-summary">
+              <strong>{inv.customerName}</strong>
+              <span>{inv.mobile || 'No mobile number'}{inv.customerAddress ? ` • ${inv.customerAddress}` : ''}</span>
+              {inv.customerGst && <span>GSTIN: {inv.customerGst}</span>}
             </div>
-            <div className="form-group">
-              <label className="form-label">Place of Supply (State / Code)</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. TAMIL NADU (33)"
-                disabled={isGenerated}
-                value={inv.placeOfSupply}
-                onChange={(e) => updateInvField('placeOfSupply', e.target.value.toUpperCase())}
-              />
-            </div>
-          </div>
-
-          <div className="form-grid single">
-            <div className="form-group">
-              <label className="form-label">Customer Billing / Shipping Address</label>
-              <textarea
-                className="form-input"
-                style={{ height: '54px', resize: 'none', padding: '8px' }}
-                placeholder="Enter complete customer address..."
-                disabled={isGenerated}
-                value={inv.customerAddress}
-                onChange={(e) => updateInvField('customerAddress', e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="form-grid">
-            <div className="form-group">
-              <label className="form-label">Mobile Number</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. 9876543210"
-                disabled={isGenerated}
-                value={inv.mobile}
-                onChange={(e) => updateInvField('mobile', e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Customer GST No. (Optional)</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="15-character GSTIN"
-                disabled={isGenerated}
-                maxLength={15}
-                value={inv.customerGst}
-                onChange={(e) => updateInvField('customerGst', e.target.value.toUpperCase())}
-              />
-            </div>
-          </div>
+          ) : (
+            <div className="empty-customer-summary">Choose a saved customer or create a new one to continue.</div>
+          )}
 
           <div className="form-grid">
             <div className="form-group">
@@ -749,7 +838,7 @@ export default function InvoiceEditor({
                           className="table-input"
                           style={{ padding: '4px', background: 'var(--bg-input)', color: 'var(--color-text)', border: 'none', borderRadius: 'var(--radius-sm)' }}
                           disabled={isGenerated}
-                          value={item.gstPct}
+                          value={item.gstPct ?? profile.gstRate}
                           onChange={(e) => {
                             updateItemField(idx, 'gstPct', Number(e.target.value));
                           }}
@@ -921,8 +1010,8 @@ export default function InvoiceEditor({
 
       {/* Catalog Browser Modal (Add multiple at once) */}
       {showCatalogBrowser && (
-        <div className="modal-overlay" onClick={() => setShowCatalogBrowser(false)}>
-          <div className="modal-box" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" onClick={() => setShowCatalogBrowser(false)}>
+          <div className="modal-card" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Browse Product Catalog ({profile.bizName})</h3>
               <button className="btn-icon" onClick={() => setShowCatalogBrowser(false)}>
@@ -1015,6 +1104,28 @@ export default function InvoiceEditor({
           </div>
         </div>
       )}
+
+      {/* Customer Modal: Select or Create on the fly */}
+      <CustomerModal
+        isOpen={showCustomerModal}
+        onClose={() => setShowCustomerModal(false)}
+        profileId={profile.id}
+        initialQuery={inv.customerName}
+        customers={allCustomers}
+        showToast={showToast}
+        onSelectCustomer={selectExistingCustomer}
+        onCustomerCreatedOrUpdated={(newCust) => {
+          setAllCustomers((prev) => {
+            const idx = prev.findIndex((c) => c.id === newCust.id);
+            if (idx >= 0) {
+              const updated = [...prev];
+              updated[idx] = newCust;
+              return updated;
+            }
+            return [newCust, ...prev];
+          });
+        }}
+      />
 
       {/* Confirm Modal */}
       {confirmModal && (

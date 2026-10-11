@@ -28,7 +28,7 @@ export default function SettingsScreen({
   showToast,
   profile,
 }: SettingsScreenProps) {
-  const [activeTab, setActiveTab] = useState<'profiles' | 'catalog' | 'backup'>('profiles');
+  const [activeTab, setActiveTab] = useState<'profiles' | 'catalog' | 'cautions' | 'backup'>('profiles');
   const [editingProfile, setEditingProfile] = useState<Profile | undefined>(undefined);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
@@ -39,9 +39,52 @@ export default function SettingsScreen({
     onConfirm: () => void;
   } | null>(null);
 
+  // Caution threshold settings state
+  const [thresholdRed, setThresholdRed] = useState<number>(3);
+  const [thresholdYellow, setThresholdYellow] = useState<number>(7);
+
+  React.useEffect(() => {
+    async function loadThresholds() {
+      try {
+        const [r, y] = await Promise.all([
+          db.getSetting('threshold_red_days'),
+          db.getSetting('threshold_yellow_days')
+        ]);
+        if (r !== null && r !== undefined) setThresholdRed(Number(r));
+        if (y !== null && y !== undefined) setThresholdYellow(Number(y));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    loadThresholds();
+  }, []);
+
+  const saveThresholds = async () => {
+    try {
+      await Promise.all([
+        db.setSetting('threshold_red_days', thresholdRed),
+        db.setSetting('threshold_yellow_days', thresholdYellow)
+      ]);
+      showToast('Caution alert thresholds saved!', 'success');
+    } catch (e) {
+      console.error(e);
+      showToast('Failed to save thresholds', 'error');
+    }
+  };
+
   // Catalog tab sub-states
   const [catEditingIndex, setCatEditingIndex] = useState<number | null>(null);
-  const [catForm, setCatForm] = useState<Product>({ name: '', hsn: '', rate: '', category: '', gstPct: profile?.gstRate || 18, unit: 'PCS' });
+  const [catForm, setCatForm] = useState<Product>({
+    name: '',
+    hsn: '',
+    rate: '',
+    category: '',
+    gstPct: profile?.gstRate || 18,
+    unit: 'PCS',
+    isRecurring: false,
+    defaultDurationDays: 30,
+    defaultReminderLeadDays: 7
+  });
 
   // Sync default GST rate when profile or editing index resets
   React.useEffect(() => {
@@ -74,7 +117,17 @@ export default function SettingsScreen({
 
     onUpdateCatalog(updatedCatalog);
     setCatEditingIndex(null);
-    setCatForm({ name: '', hsn: '', rate: '', category: '', gstPct: profile?.gstRate || 18, unit: 'PCS' });
+    setCatForm({
+      name: '',
+      hsn: '',
+      rate: '',
+      category: '',
+      gstPct: profile?.gstRate || 18,
+      unit: 'PCS',
+      isRecurring: false,
+      defaultDurationDays: 30,
+      defaultReminderLeadDays: 7
+    });
   };
 
   const deleteCatalogItem = (index: number) => {
@@ -328,6 +381,12 @@ export default function SettingsScreen({
           Product Catalog
         </button>
         <button
+          className={`settings-tab ${activeTab === 'cautions' ? 'active' : ''}`}
+          onClick={() => setActiveTab('cautions')}
+        >
+          Caution & Reminder Alerts
+        </button>
+        <button
           className={`settings-tab ${activeTab === 'backup' ? 'active' : ''}`}
           onClick={() => setActiveTab('backup')}
         >
@@ -484,6 +543,43 @@ export default function SettingsScreen({
                   </div>
                 </div>
 
+                {/* Recurring Consumable Presets */}
+                <div style={{ marginTop: '12px', padding: '12px', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!catForm.isRecurring}
+                      onChange={(e) => setCatForm((f) => ({ ...f, isRecurring: e.target.checked }))}
+                    />
+                    Mark as Recurring Purchase (e.g. Contact Lenses / Consumables)
+                  </label>
+
+                  {catForm.isRecurring && (
+                    <div className="form-grid" style={{ marginTop: '10px' }}>
+                      <div className="form-group">
+                        <label className="form-label">Default Wear Duration (Days / Pair)</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          placeholder="e.g. 30"
+                          value={catForm.defaultDurationDays || 30}
+                          onChange={(e) => setCatForm((f) => ({ ...f, defaultDurationDays: Number(e.target.value) }))}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Default Reminder Lead (Days Before Run-out)</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          placeholder="e.g. 7"
+                          value={catForm.defaultReminderLeadDays || 7}
+                          onChange={(e) => setCatForm((f) => ({ ...f, defaultReminderLeadDays: Number(e.target.value) }))}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
                   <button className="btn btn-primary btn-sm" onClick={saveCatalogItem}>
                     {catEditingIndex !== null ? 'Update Product' : 'Add Product'}
@@ -561,6 +657,63 @@ export default function SettingsScreen({
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: Caution & Reminder Alerts */}
+          {activeTab === 'cautions' && (
+            <div>
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <h3>Recurring Caution & Alert Thresholds</h3>
+                </div>
+
+                <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginBottom: '16px' }}>
+                  Customize the in-app visual indicators for recurring lens purchases. These thresholds determine when orders turn Red (Critical) or Yellow (Caution) on your dashboard.
+                </p>
+
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label className="form-label" style={{ color: '#ff6b6b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="status-pill-dot" style={{ backgroundColor: '#ff6b6b' }} />
+                      Critical Alert Threshold (Days)
+                    </label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      min="1"
+                      value={thresholdRed}
+                      onChange={(e) => setThresholdRed(Number(e.target.value))}
+                    />
+                    <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+                      Orders due within this many days (or overdue) will trigger a Critical Red status. Default: 3 days.
+                    </span>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label" style={{ color: '#fbbf24', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="status-pill-dot" style={{ backgroundColor: '#fbbf24' }} />
+                      Caution Alert Threshold (Days)
+                    </label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      min="1"
+                      value={thresholdYellow}
+                      onChange={(e) => setThresholdYellow(Number(e.target.value))}
+                    />
+                    <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+                      Orders due within this window will display a Caution Yellow status. Default: 7 days.
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: '20px' }}>
+                  <button className="btn btn-primary btn-sm" onClick={saveThresholds}>
+                    Save Threshold Settings
+                  </button>
+                </div>
               </div>
             </div>
           )}

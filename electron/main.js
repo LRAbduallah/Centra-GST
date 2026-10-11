@@ -212,6 +212,24 @@ ipcMain.handle('db-upsert-invoice', async (event, { id, profileId, data }) => {
 ipcMain.handle('db-delete-invoice', async (event, { id }) => {
   return db.deleteInvoice(id);
 });
+ipcMain.handle('db-get-customers', async (event, { profileId }) => {
+  return db.getCustomers(profileId);
+});
+ipcMain.handle('db-upsert-customer', async (event, { id, profileId, data }) => {
+  return db.upsertCustomer(id, profileId, data);
+});
+ipcMain.handle('db-delete-customer', async (event, { id }) => {
+  return db.deleteCustomer(id);
+});
+ipcMain.handle('db-get-orders', async (event, { profileId }) => {
+  return db.getOrders(profileId);
+});
+ipcMain.handle('db-upsert-order', async (event, { id, profileId, data }) => {
+  return db.upsertOrder(id, profileId, data);
+});
+ipcMain.handle('db-delete-order', async (event, { id }) => {
+  return db.deleteOrder(id);
+});
 ipcMain.handle('db-get-setting', async (event, { key }) => {
   return db.getSetting(key);
 });
@@ -391,9 +409,31 @@ app.whenReady().then(() => {
 
   // Check for updates if packaged and not in E2E tests
   if (app.isPackaged && !isTest) {
-    autoUpdater.checkForUpdatesAndNotify().catch((err) => {
-      console.error('Failed checking for updates:', err);
+    const checkForUpdates = () => {
+      autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+        console.error('Failed checking for updates:', err);
+      });
+    };
+
+    autoUpdater.on('checking-for-update', () => {
+      console.log('Checking for application updates...');
     });
+    autoUpdater.on('update-available', (info) => {
+      console.log(`Application update available: ${info.version}`);
+    });
+    autoUpdater.on('update-not-available', () => {
+      console.log('Application is up to date.');
+    });
+    autoUpdater.on('update-downloaded', (info) => {
+      console.log(`Application update downloaded: ${info.version}. It will install when the app quits.`);
+    });
+    autoUpdater.on('error', (err) => {
+      console.error('Application updater error:', err);
+    });
+
+    checkForUpdates();
+    // Also catch releases published while the app is already open.
+    setInterval(checkForUpdates, 15 * 60 * 1000);
   }
 
   app.on('activate', () => {

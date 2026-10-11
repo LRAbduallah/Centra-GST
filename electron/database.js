@@ -48,6 +48,31 @@ function initDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_catalog_profile_id ON catalog(profile_id);
     CREATE INDEX IF NOT EXISTS idx_invoices_profile_id ON invoices(profile_id);
+    `,
+    // Version 2: Customers and Orders tables
+    `
+    CREATE TABLE IF NOT EXISTS customers (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      mobile TEXT NOT NULL,
+      data TEXT NOT NULL,
+      created_at INTEGER DEFAULT (unixepoch()),
+      updated_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_customers_profile_mobile ON customers(profile_id, mobile);
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      customer_id TEXT,
+      invoice_id TEXT,
+      order_type TEXT NOT NULL,
+      data TEXT NOT NULL,
+      created_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_orders_profile_id ON orders(profile_id);
+    CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_orders_type ON orders(order_type);
     `
   ];
 
@@ -113,6 +138,55 @@ function deleteInvoice(id) {
   db.prepare('DELETE FROM invoices WHERE id = ?').run(id);
 }
 
+function getCustomers(profileId) {
+  if (profileId && profileId !== 'all') {
+    const rows = db.prepare('SELECT data FROM customers WHERE profile_id = ? ORDER BY updated_at DESC').all(profileId);
+    return rows.map(r => JSON.parse(r.data));
+  } else {
+    const rows = db.prepare('SELECT data FROM customers ORDER BY updated_at DESC').all();
+    return rows.map(r => JSON.parse(r.data));
+  }
+}
+
+function upsertCustomer(id, profileId, data) {
+  const mobile = data.mobile || '';
+  db.prepare(`
+    INSERT INTO customers (id, profile_id, mobile, data, updated_at)
+    VALUES (?, ?, ?, ?, unixepoch())
+    ON CONFLICT(id) DO UPDATE SET
+      mobile = excluded.mobile,
+      data = excluded.data,
+      updated_at = excluded.updated_at
+  `).run(id, profileId, mobile, JSON.stringify(data));
+}
+
+function deleteCustomer(id) {
+  db.prepare('DELETE FROM customers WHERE id = ?').run(id);
+}
+
+function getOrders(profileId) {
+  if (profileId && profileId !== 'all') {
+    const rows = db.prepare('SELECT data FROM orders WHERE profile_id = ? ORDER BY created_at DESC').all(profileId);
+    return rows.map(r => JSON.parse(r.data));
+  } else {
+    const rows = db.prepare('SELECT data FROM orders ORDER BY created_at DESC').all();
+    return rows.map(r => JSON.parse(r.data));
+  }
+}
+
+function upsertOrder(id, profileId, data) {
+  const epoch = Math.floor((data.createdAt || Date.now()) / 1000);
+  const customerId = data.customerId || null;
+  const invoiceId = data.invoiceId || null;
+  const orderType = data.orderType || 'recurring';
+  db.prepare('INSERT OR REPLACE INTO orders (id, profile_id, customer_id, invoice_id, order_type, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, profileId, customerId, invoiceId, orderType, JSON.stringify(data), epoch);
+}
+
+function deleteOrder(id) {
+  db.prepare('DELETE FROM orders WHERE id = ?').run(id);
+}
+
 function getSetting(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? JSON.parse(row.value) : null;
@@ -147,6 +221,12 @@ module.exports = {
   getInvoices,
   upsertInvoice,
   deleteInvoice,
+  getCustomers,
+  upsertCustomer,
+  deleteCustomer,
+  getOrders,
+  upsertOrder,
+  deleteOrder,
   getSetting,
   setSetting
 };

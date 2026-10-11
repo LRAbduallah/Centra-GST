@@ -1,6 +1,6 @@
 import React from 'react';
 import { Profile } from '../types';
-import { PlusCircle, History, Settings, FileText, Menu, Sun, Moon, TrendingUp } from 'lucide-react';
+import { PlusCircle, History, Settings, FileText, Menu, Sun, Moon, TrendingUp, Calendar, UserCheck } from 'lucide-react';
 import logoImg from '../assets/logo.svg';
 
 interface SidebarProps {
@@ -33,6 +33,16 @@ export default function Sidebar({
       key: 'new-invoice',
       label: 'Invoice',
       icon: <FileText size={16} />,
+    },
+    {
+      key: 'orders',
+      label: 'Orders & Tracker',
+      icon: <Calendar size={16} />,
+    },
+    {
+      key: 'customers',
+      label: 'Customers',
+      icon: <UserCheck size={16} />,
     },
     {
       key: 'history',

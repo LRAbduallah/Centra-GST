@@ -18,6 +18,7 @@ export interface Profile {
   bankDetails: string;
   terms: string;
   hsnLabel?: string;
+  placeOfSupply?: string;
 }
 
 export interface Product {
@@ -28,6 +29,9 @@ export interface Product {
   category: string;
   gstPct?: number | null;
   unit?: string;
+  isRecurring?: boolean;
+  defaultDurationDays?: number;
+  defaultReminderLeadDays?: number;
 }
 
 export interface LineItem {
@@ -38,6 +42,94 @@ export interface LineItem {
   netRate: string | number;
   gstPct: number | null; // null means inherit global GST
   unit?: string;
+  isRecurring?: boolean;
+  durationDays?: number;
+  reminderDays?: number;
+}
+
+export interface EyeRx {
+  sph?: string; // Sphere
+  cyl?: string; // Cylinder
+  axis?: string; // Axis
+  add?: string; // Near addition
+  bc?: string; // Base curve
+  dia?: string; // Diameter
+}
+
+export interface RxRecord {
+  rightEye?: EyeRx; // OD
+  leftEye?: EyeRx; // OS
+  pupillaryDistance?: string; // PD
+  notes?: string;
+}
+
+export interface Customer {
+  id: string;
+  profileId: string;
+  name: string;
+  mobile: string;
+  email?: string;
+  address?: string;
+  gstNo?: string;
+  defaultRx?: RxRecord;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type OrderType = 'recurring' | 'spectacles' | 'service' | 'general';
+export type CycleStatus = 'pending' | 'reminded' | 'reordered' | 'rejected';
+
+export interface RecurringCycle {
+  id: string;
+  cycleNumber: number; // 1, 2, 3...
+  purchaseDate: string; // YYYY-MM-DD
+  boxQuantity: number;
+  durationDays: number;
+  reminderDays: number;
+  exhaustionDate: string;
+  reminderDueDate: string;
+  reminderStage: 1 | 2 | 3 | 4; // 1: Pending, 2: Reminded, 3: Reordered, 4: Rejected
+  status: CycleStatus;
+  rejectionReason?: string;
+  invoiceId?: string;
+  invoiceNo?: string;
+  completedAt?: number;
+}
+
+export interface OrderItem {
+  id: string;
+  name: string;
+  qty: number;
+  rate: number;
+  type: OrderType;
+}
+
+export interface Order {
+  id: string;
+  profileId: string;
+  orderNumber: string;
+  invoiceId?: string;
+  invoiceNo?: string;
+  customerId: string;
+  customerName: string;
+  mobile: string;
+  orderType: OrderType;
+  initialOrderDate: string; // YYYY-MM-DD
+  items: OrderItem[];
+  rx?: RxRecord;
+  recurringMaster?: {
+    productName: string;
+    cycles: RecurringCycle[];
+    activeCycleId: string;
+  };
+  totalAmount: number;
+  status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  createdAt: number;
+}
+
+export interface CautionThresholdSettings {
+  criticalRedDays: number; // default: 3
+  cautionYellowDays: number; // default: 7
 }
 
 export interface Invoice {
@@ -56,6 +148,7 @@ export interface Invoice {
   placeOfSupply?: string;
   discount?: number;
   reverseCharge?: 'Yes' | 'No';
+  rx?: RxRecord;
 }
 
 export interface ElectronAPI {
@@ -75,6 +168,12 @@ export interface ElectronAPI {
     getInvoices: (profileId?: string) => Promise<any[]>;
     upsertInvoice: (id: string, profileId: string, data: any) => Promise<void>;
     deleteInvoice: (id: string) => Promise<void>;
+    getCustomers: (profileId?: string) => Promise<any[]>;
+    upsertCustomer: (id: string, profileId: string, data: any) => Promise<void>;
+    deleteCustomer: (id: string) => Promise<void>;
+    getOrders: (profileId?: string) => Promise<any[]>;
+    upsertOrder: (id: string, profileId: string, data: any) => Promise<void>;
+    deleteOrder: (id: string) => Promise<void>;
     getSetting: (key: string) => Promise<any>;
     setSetting: (key: string, value: any) => Promise<void>;
     isReady: () => Promise<boolean>;
@@ -88,4 +187,3 @@ declare global {
     electronAPI?: ElectronAPI;
   }
 }
-
