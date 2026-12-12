@@ -106,8 +106,18 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
     backgroundColor: '#0f0f0f',
+  });
+
+  // Prevent opening new windows or navigating to external URLs
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const allowedOrigin = isDev ? 'http://localhost:5173' : 'file://';
+    if (!url.startsWith(allowedOrigin)) {
+      event.preventDefault();
+    }
   });
 
   // Load app: test mode loads built dist; dev mode loads Vite dev server; production loads dist
@@ -148,6 +158,9 @@ function createWindow() {
   });
 }
 
+// Track file paths explicitly approved by the user via save-file-dialog
+const approvedSavePaths = new Set();
+
 // IPC Handlers
 ipcMain.handle('save-file-dialog', async (event, { defaultPath, title, buttonLabel }) => {
   let filters = [
@@ -170,11 +183,18 @@ ipcMain.handle('save-file-dialog', async (event, { defaultPath, title, buttonLab
     buttonLabel: buttonLabel || 'Save',
     filters
   });
+  if (!result.canceled && result.filePath) {
+    approvedSavePaths.add(result.filePath);
+  }
   return result;
 });
 
 ipcMain.handle('write-file', async (event, { filePath, contentBase64 }) => {
   try {
+    if (!filePath || !approvedSavePaths.has(filePath)) {
+      return { success: false, error: 'Unauthorized file path: must be selected via save dialog' };
+    }
+    approvedSavePaths.delete(filePath);
     const buffer = Buffer.from(contentBase64, 'base64');
     fs.writeFileSync(filePath, buffer);
     return { success: true };

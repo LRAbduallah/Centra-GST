@@ -4,6 +4,7 @@ import ProfileModal from './ProfileModal';
 import ConfirmModal from './ConfirmModal';
 import { db } from '../db';
 import { Plus, Edit2, Trash2, Download, Upload, Shield, CheckCircle, AlertTriangle } from 'lucide-react';
+import { sanitizeCsvCell } from '../utils/csv';
 
 interface SettingsScreenProps {
   profiles: Profile[];
@@ -170,12 +171,12 @@ export default function SettingsScreen({
     }
     const headers = ['Product Name', 'HSN Code', 'Default Net Rate', 'Category', 'GST Rate (%)', 'Unit'];
     const rows = catalog.map((item) => [
-      `"${item.name.replace(/"/g, '""')}"`,
-      `"${item.hsn}"`,
+      sanitizeCsvCell(item.name),
+      sanitizeCsvCell(item.hsn),
       item.rate,
-      `"${item.category.replace(/"/g, '""')}"`,
+      sanitizeCsvCell(item.category),
       item.gstPct !== undefined && item.gstPct !== null ? item.gstPct : '',
-      `"${(item.unit || 'PCS').replace(/"/g, '""')}"`,
+      sanitizeCsvCell(item.unit || 'PCS'),
     ]);
     const csvContent = [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

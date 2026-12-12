@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Profile, Product } from '../types';
 import ConfirmModal from './ConfirmModal';
 import { Plus, Edit2, Trash2, Download, Upload } from 'lucide-react';
+import { sanitizeCsvCell } from '../utils/csv';
 
 interface CatalogScreenProps {
   catalog: Product[];
@@ -118,12 +119,12 @@ export default function CatalogScreen({
     }
     const headers = ['Product Name', 'HSN Code', 'Default Net Rate', 'Category', 'GST Rate (%)', 'Unit'];
     const rows = catalog.map((item) => [
-      `"${item.name.replace(/"/g, '""')}"`,
-      `"${item.hsn.replace(/"/g, '""')}"`,
+      sanitizeCsvCell(item.name),
+      sanitizeCsvCell(item.hsn),
       item.rate || '0',
-      `"${item.category.replace(/"/g, '""')}"`,
+      sanitizeCsvCell(item.category),
       item.gstPct !== undefined && item.gstPct !== null ? item.gstPct : profile?.gstRate || 18,
-      `"${(item.unit || 'PCS').replace(/"/g, '""')}"`,
+      sanitizeCsvCell(item.unit || 'PCS'),
     ]);
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
