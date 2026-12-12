@@ -19,6 +19,8 @@ export interface Profile {
   terms: string;
   hsnLabel?: string;
   placeOfSupply?: string;
+  enableInvoicing?: boolean;
+  enableOrderTracker?: boolean;
 }
 
 export interface Product {
@@ -30,6 +32,7 @@ export interface Product {
   gstPct?: number | null;
   unit?: string;
   isRecurring?: boolean;
+  defaultBoxQuantity?: number;
   defaultDurationDays?: number;
   defaultReminderLeadDays?: number;
 }

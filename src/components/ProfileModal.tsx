@@ -134,6 +134,25 @@ export default function ProfileModal({ profile, onSave, onCancel }: ProfileModal
     }
   };
 
+  const handleCreateWithDefaults = () => {
+    onSave({
+      ...state,
+      name: 'Vision Opticals (Nagercoil)',
+      bizName: 'VISION OPTICALS',
+      tagline: 'The Perfect Partner Of Your Eyes',
+      gstNo: '33AAYFV2352E1ZZ',
+      address1: '961, OPP: Dr.J. Mathias KP Road',
+      address2: 'Nagercoil - 629001',
+      phone: '04652-220560',
+      placeOfSupply: 'TAMIL NADU (33)',
+      invoicePrefix: 'VO-',
+      hsnLabel: 'HSN',
+      footerNote: 'No Return once sold. No Cash Refund.',
+      bankDetails: 'Bank Name: State Bank of India\nA/C No: 1234567890\nIFSC: SBIN0001234',
+      terms: '1. Goods once sold cannot be taken back.\n2. Interest @18% will be charged if bill is unpaid.',
+    });
+  };
+
   const stepsCount = 4;
 
   return (
@@ -152,6 +171,24 @@ export default function ProfileModal({ profile, onSave, onCancel }: ProfileModal
       {step === 0 && (
         <div>
           <div className="form-section-title">Step 1: Business Identity</div>
+          <div style={{ display: 'flex', gap: '16px', marginBottom: '12px', padding: '10px', background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
+              <input
+                type="checkbox"
+                checked={state.enableInvoicing !== false}
+                onChange={(e) => updateField('enableInvoicing', e.target.checked)}
+              />
+              Enable Invoice Generation
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
+              <input
+                type="checkbox"
+                checked={state.enableOrderTracker !== false}
+                onChange={(e) => updateField('enableOrderTracker', e.target.checked)}
+              />
+              Enable Order Tracker
+            </label>
+          </div>
           
           <div className="form-grid single">
             <div className="form-group">
@@ -456,6 +493,17 @@ export default function ProfileModal({ profile, onSave, onCancel }: ProfileModal
         <button className="btn btn-ghost" onClick={onCancel}>
           <X size={14} /> Cancel
         </button>
+
+        {!profile && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={handleCreateWithDefaults}
+            title="Quickly create business using default placeholder values"
+          >
+            Create with Default Values
+          </button>
+        )}
 
         <div style={{ flex: 1 }} />
 

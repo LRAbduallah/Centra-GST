@@ -28,7 +28,7 @@ export default function SettingsScreen({
   showToast,
   profile,
 }: SettingsScreenProps) {
-  const [activeTab, setActiveTab] = useState<'profiles' | 'catalog' | 'cautions' | 'backup'>('profiles');
+  const [activeTab, setActiveTab] = useState<'profiles' | 'cautions' | 'backup'>('profiles');
   const [editingProfile, setEditingProfile] = useState<Profile | undefined>(undefined);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
@@ -82,6 +82,7 @@ export default function SettingsScreen({
     gstPct: profile?.gstRate || 18,
     unit: 'PCS',
     isRecurring: false,
+    defaultBoxQuantity: 1,
     defaultDurationDays: 30,
     defaultReminderLeadDays: 7
   });
@@ -125,6 +126,7 @@ export default function SettingsScreen({
       gstPct: profile?.gstRate || 18,
       unit: 'PCS',
       isRecurring: false,
+      defaultBoxQuantity: 1,
       defaultDurationDays: 30,
       defaultReminderLeadDays: 7
     });
@@ -375,12 +377,6 @@ export default function SettingsScreen({
           Business Profiles
         </button>
         <button
-          className={`settings-tab ${activeTab === 'catalog' ? 'active' : ''}`}
-          onClick={() => setActiveTab('catalog')}
-        >
-          Product Catalog
-        </button>
-        <button
           className={`settings-tab ${activeTab === 'cautions' ? 'active' : ''}`}
           onClick={() => setActiveTab('cautions')}
         >
@@ -459,7 +455,7 @@ export default function SettingsScreen({
           )}
 
           {/* TAB 2: Product Catalog */}
-          {activeTab === 'catalog' && (
+          {false && (
             <div>
               {/* Product input / editing card */}
               <div className="settings-card">
@@ -503,13 +499,21 @@ export default function SettingsScreen({
                   </div>
                   <div className="form-group">
                     <label className="form-label">Category</label>
-                    <input
-                      type="text"
+                    <select
                       className="form-input"
-                      placeholder="Sunglasses, Frames, Lenses..."
+                      style={{ background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', padding: '8px' }}
                       value={catForm.category}
                       onChange={(e) => setCatForm((f) => ({ ...f, category: e.target.value }))}
-                    />
+                    >
+                      <option value="">Select Category...</option>
+                      <option value="Spectacle Frame">Spectacle Frame</option>
+                      <option value="Spectacle Lens">Spectacle Lens</option>
+                      <option value="Sunglasses">Sunglasses</option>
+                      <option value="Contact Lens">Contact Lens</option>
+                      <option value="Contact Lens Solution">Contact Lens Solution</option>
+                      <option value="Reading Glass">Reading Glass</option>
+                      <option value="Misc and Accessories">Misc and Accessories</option>
+                    </select>
                   </div>
                 </div>
 
@@ -519,7 +523,7 @@ export default function SettingsScreen({
                     <select
                       className="form-input"
                       style={{ background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', padding: '8px' }}
-                      value={catForm.gstPct === null || catForm.gstPct === undefined ? profile?.gstRate || 18 : catForm.gstPct}
+                      value={catForm.gstPct ?? profile?.gstRate ?? 18}
                       onChange={(e) => {
                         setCatForm((f) => ({ ...f, gstPct: Number(e.target.value) }));
                       }}
@@ -557,7 +561,18 @@ export default function SettingsScreen({
                   {catForm.isRecurring && (
                     <div className="form-grid" style={{ marginTop: '10px' }}>
                       <div className="form-group">
-                        <label className="form-label">Default Wear Duration (Days / Pair)</label>
+                        <label className="form-label">Default No. of Boxes</label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="form-input"
+                          placeholder="e.g. 2"
+                          value={catForm.defaultBoxQuantity || 1}
+                          onChange={(e) => setCatForm((f) => ({ ...f, defaultBoxQuantity: Math.max(1, Number(e.target.value)) }))}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Default Wear Duration (Days / Box)</label>
                         <input
                           type="number"
                           className="form-input"

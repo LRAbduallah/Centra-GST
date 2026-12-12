@@ -461,78 +461,8 @@ export default function InvoiceEditor({
         updatedAt: Date.now()
       };
       await db.upsertCustomer(customerId, profile.id, customerRecord);
-
-      // Auto-create linked Order record
-      const hasRecurring = inv.items.some(it => it.isRecurring);
-      const recurringItem = inv.items.find(it => it.isRecurring) || inv.items[0];
-
-      let recurringMaster = undefined;
-      if (hasRecurring) {
-        const boxQty = Number(recurringItem.qty) || 1;
-        const durationDays = recurringItem.durationDays || 30;
-        const reminderDays = recurringItem.reminderDays || 7;
-        
-        // Parse date for due date calculation
-        let purchaseDateIso = new Date().toISOString().split('T')[0];
-        const dateParts = inv.date.split('-');
-        if (dateParts.length === 3) {
-          purchaseDateIso = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
-        }
-        const pDate = new Date(purchaseDateIso);
-        const totalDays = boxQty * durationDays;
-        const exDate = new Date(pDate.getTime() + totalDays * 24 * 60 * 60 * 1000);
-        const remDate = new Date(exDate.getTime() - reminderDays * 24 * 60 * 60 * 1000);
-
-        const firstCycle = {
-          id: crypto.randomUUID(),
-          cycleNumber: 1,
-          purchaseDate: purchaseDateIso,
-          boxQuantity: boxQty,
-          durationDays,
-          reminderDays,
-          exhaustionDate: exDate.toISOString().split('T')[0],
-          reminderDueDate: remDate.toISOString().split('T')[0],
-          reminderStage: 1 as const,
-          status: 'pending' as const,
-          invoiceId: savedInvoice.id,
-          invoiceNo: savedInvoice.invoiceNo
-        };
-
-        recurringMaster = {
-          productName: recurringItem.description,
-          cycles: [firstCycle],
-          activeCycleId: firstCycle.id
-        };
-      }
-
-      const generatedOrder = {
-        id: crypto.randomUUID(),
-        profileId: profile.id,
-        orderNumber: `ORD-${savedInvoice.invoiceNo}`,
-        invoiceId: savedInvoice.id,
-        invoiceNo: savedInvoice.invoiceNo,
-        customerId,
-        customerName: savedInvoice.customerName,
-        mobile: savedInvoice.mobile,
-        orderType: hasRecurring ? ('recurring' as const) : ('spectacles' as const),
-        initialOrderDate: new Date().toISOString().split('T')[0],
-        items: savedInvoice.items.map(it => ({
-          id: it.id,
-          name: it.description,
-          qty: it.qty,
-          rate: Number(it.netRate) || 0,
-          type: (it.isRecurring ? 'recurring' : 'spectacles') as any
-        })),
-        rx: inv.rx,
-        recurringMaster,
-        totalAmount: totals.grandTotal,
-        status: 'completed' as const,
-        createdAt: Date.now()
-      };
-
-      await db.upsertOrder(generatedOrder.id, profile.id, generatedOrder);
-    } catch (orderErr) {
-      console.error('Failed to auto-create customer or order record:', orderErr);
+    } catch (customerErr) {
+      console.error('Failed to auto-create customer record:', customerErr);
     }
 
     // Increment profile counter

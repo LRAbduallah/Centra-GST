@@ -336,6 +336,7 @@ export default function OrdersScreen({ profile, showToast, onNavigateToInvoice }
         ...prev,
         productName: prod.name,
         rate: prod.rate || '0',
+        boxQuantity: prod.defaultBoxQuantity || prev.boxQuantity,
         durationDays: prod.defaultDurationDays || prev.durationDays,
         reminderDays: prod.defaultReminderLeadDays || prev.reminderDays
       }));

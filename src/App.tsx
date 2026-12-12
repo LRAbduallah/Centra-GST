@@ -5,6 +5,7 @@ import ProfileModal from './components/ProfileModal';
 import InvoiceEditor from './components/InvoiceEditor';
 import InvoiceHistory from './components/InvoiceHistory';
 import SettingsScreen from './components/SettingsScreen';
+import CatalogScreen from './components/CatalogScreen';
 import ReportsScreen from './components/ReportsScreen';
 import OrdersScreen from './components/OrdersScreen';
 import CustomerScreen from './components/CustomerScreen';
@@ -412,6 +413,7 @@ export default function App() {
             {screen === 'new-invoice' && 'New Invoice'}
             {screen === 'orders' && 'Orders & Recurring Tracker'}
             {screen === 'customers' && 'Customer Management'}
+            {screen === 'catalog' && 'Product Catalog'}
             {screen === 'history' && 'Invoice History'}
             {screen === 'reports' && 'Sales & GST Reports'}
             {screen === 'settings' && 'Settings'}
@@ -423,7 +425,7 @@ export default function App() {
                 {activeProfile.invoiceCounter}
               </span>
             )}
-            {(screen === 'orders' || screen === 'customers') && activeProfile && (
+            {(screen === 'orders' || screen === 'customers' || screen === 'catalog') && activeProfile && (
               <span>Active Business: {activeProfile.bizName}</span>
             )}
           </div>
@@ -454,6 +456,16 @@ export default function App() {
             <CustomerScreen
               profile={activeProfile}
               showToast={showToast}
+            />
+          )}
+
+          {screen === 'catalog' && (
+            <CatalogScreen
+              catalog={catalog}
+              onUpdateCatalog={updateCatalog}
+              onAddToInvoice={handleAddProductToInvoice}
+              showToast={showToast}
+              profile={activeProfile || undefined}
             />
           )}
 

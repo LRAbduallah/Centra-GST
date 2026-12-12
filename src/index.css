@@ -1853,6 +1853,18 @@ input[type=number] {
   border-bottom: none;
 }
 
+/* Light mode overrides for panels and table headers */
+[data-theme="light"] .form-totals-panel,
+[data-theme="light"] .premium-table th,
+[data-theme="light"] .editor-table th,
+[data-theme="light"] .history-list-table th {
+  background-color: var(--bg-input);
+}
+
+[data-theme="light"] .editor-items-container {
+  background-color: var(--bg-card);
+}
+
 /* Status Badges & Pills */
 .status-pill {
   display: inline-flex;

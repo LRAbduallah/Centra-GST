@@ -1,6 +1,6 @@
 import React from 'react';
 import { Profile } from '../types';
-import { PlusCircle, History, Settings, FileText, Menu, Sun, Moon, TrendingUp, Calendar, UserCheck } from 'lucide-react';
+import { PlusCircle, History, Settings, FileText, Menu, Sun, Moon, TrendingUp, Calendar, UserCheck, Package } from 'lucide-react';
 import logoImg from '../assets/logo.svg';
 
 interface SidebarProps {
@@ -28,27 +28,35 @@ export default function Sidebar({
   isCollapsed,
   onToggleCollapse,
 }: SidebarProps) {
+  const allowInvoicing = activeProfile?.enableInvoicing !== false;
+  const allowOrderTracker = activeProfile?.enableOrderTracker !== false;
+
   const navItems = [
-    {
+    ...(allowInvoicing ? [{
       key: 'new-invoice',
       label: 'Invoice',
       icon: <FileText size={16} />,
-    },
-    {
+    }] : []),
+    ...(allowOrderTracker ? [{
       key: 'orders',
       label: 'Orders & Tracker',
       icon: <Calendar size={16} />,
-    },
+    }] : []),
     {
       key: 'customers',
       label: 'Customers',
       icon: <UserCheck size={16} />,
     },
     {
+      key: 'catalog',
+      label: 'Product Catalog',
+      icon: <Package size={16} />,
+    },
+    ...(allowInvoicing ? [{
       key: 'history',
       label: 'Invoice History',
       icon: <History size={16} />,
-    },
+    }] : []),
     {
       key: 'reports',
       label: 'Reports',
