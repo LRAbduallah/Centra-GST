@@ -9,12 +9,11 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & Release (${{ matrix.os }})
+  build:
+    name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         os: [macos-latest, windows-2022]
 
@@ -45,13 +44,43 @@ jobs:
       - name: Build Frontend Web Assets
         run: npm run build
 
-      - name: Compile & Publish App
+      - name: Build Electron App
         run: |
           if [ "$RUNNER_OS" == "macOS" ]; then
-            npx electron-builder --mac --publish always
+            npx electron-builder --mac --publish never
           else
-            npx electron-builder --win --publish always
+            npx electron-builder --win --publish never
           fi
         shell: bash
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.os }}
+          path: |
+            dist-desktop/*.dmg
+            dist-desktop/*.zip
+            dist-desktop/*.exe
+            dist-desktop/*.blockmap
+            dist-desktop/latest*.yml
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          draft: false
+          prerelease: false
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
